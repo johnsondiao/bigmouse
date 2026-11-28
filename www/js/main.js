@@ -15,7 +15,7 @@
 
   const ROAD_X = [-180, -90, 0, 90, 180];
   const ROAD_Z = [-180, -90, 0, 90, 180];
-  const ROAD_W = 14;
+  const ROAD_W = 18;
   const SIDE_W = 3.2;
   const OCC = ROAD_W / 2 + SIDE_W;   // 道路+人行道占的半宽
 
@@ -70,7 +70,11 @@
     car_blue: ['assets/car_blue.png', 3.6],
     ped_yellow: ['assets/ped_yellow.png', 2.4],
     ped_red: ['assets/ped_red.png', 2.4],
-    ped_white: ['assets/ped_white.png', 2.4]
+    ped_white: ['assets/ped_white.png', 2.4],
+    facade_pink: ['assets/facade_pink.png', 1],
+    facade_cream: ['assets/facade_cream.png', 1],
+    facade_mint: ['assets/facade_mint.png', 1],
+    facade_glass: ['assets/facade_glass.png', 1]
   };
   const texs = {};
   // 预加载全部贴图，完成后回调
@@ -88,17 +92,75 @@
         t.magFilter = THREE.LinearFilter;
         t.generateMipmaps = true;
         t.anisotropy = 4;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
         texs[k] = t; fin();
       }, undefined, () => fin());
     }
     if (!keys.length) done();
+  }
+  // ===== 3D 建筑体块 =====
+  const facMats = {};
+  const SHOP_ROOFS = [0xa85f4a, 0x9a6a52, 0x8d8b90, 0x76846f, 0xb0694f];
+  const APT_ROOFS = [0x9a8f86, 0x8d8f96];
+  const roofMats = {};
+  function roofMatOf(hex) {
+    if (!roofMats[hex]) roofMats[hex] = new THREE.MeshLambertMaterial({ color: hex });
+    return roofMats[hex];
+  }
+  function facadeMat(key) {
+    if (!facMats[key]) facMats[key] = new THREE.MeshLambertMaterial({ map: texs[key] });
+    return facMats[key];
+  }
+  // 5 面体（4 侧面 + 顶面），UV 按开间/层高平铺，2 个材质组 -> 2 个 draw call
+  function makeBuildingGeo(w, h, d, bayW, floorH) {
+    const hw = w / 2, hd = d / 2;
+    const pos = [], uvs = [], nors = [], idx = [];
+    let vi = 0;
+    const quad = (a, b, c, e, n, uw, vh) => {
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], e[0], e[1], e[2]);
+      nors.push(n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2]);
+      uvs.push(0, 0, uw, 0, uw, vh, 0, vh);
+      idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+      vi += 4;
+    };
+    const uw = w / bayW, vh = h / floorH, ud = d / bayW;
+    quad([-hw, 0, hd], [hw, 0, hd], [hw, h, hd], [-hw, h, hd], [0, 0, 1], uw, vh);
+    quad([hw, 0, -hd], [-hw, 0, -hd], [-hw, h, -hd], [hw, h, -hd], [0, 0, -1], uw, vh);
+    quad([hw, 0, hd], [hw, 0, -hd], [hw, h, -hd], [hw, h, hd], [1, 0, 0], ud, vh);
+    quad([-hw, 0, -hd], [-hw, 0, hd], [-hw, h, hd], [-hw, h, -hd], [-1, 0, 0], ud, vh);
+    const sideN = idx.length;
+    quad([-hw, h, hd], [hw, h, hd], [hw, h, -hd], [-hw, h, -hd], [0, 1, 0], 1, 1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nors, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(idx);
+    g.clearGroups();
+    g.addGroup(0, sideN, 0);
+    g.addGroup(sideN, 6, 1);
+    return g;
+  }
+  // 女儿墙：屋顶四周一圈浅色矮墙，让楼顶有"厚度"
+  const parapetMats = {};
+  function addParapet(g, w, h, d, kind) {
+    const t = 0.35, ph = 0.5;
+    if (!parapetMats[kind]) {
+      const c = new THREE.Color(kind).lerp(new THREE.Color(0xffffff), 0.22);
+      parapetMats[kind] = new THREE.MeshLambertMaterial({ color: c });
+    }
+    for (const [sx, sz, sw, sd] of [[0, d / 2, w, t], [0, -d / 2, w, t], [w / 2, 0, t, d], [-w / 2, 0, t, d]]) {
+      const m = new THREE.Mesh(boxGeo, parapetMats[kind]);
+      m.scale.set(sw, ph, sd);
+      m.position.set(sx, h + ph / 2, sz);
+      g.add(m);
+    }
   }
   function assetAR(key) {
     const t = texs[key];
     return (t && t.image) ? t.image.width / t.image.height : 1;
   }
   // 竖立贴片：底边贴地，高 worldH，宽按图片原始比例（保证不变形）
-  function spriteOf(key, worldH, yOffset) {
+  function spriteOf(key, worldH, yOffset, tint) {
     const t = texs[key];
     const t0 = t || texs[Object.keys(texs)[0]];
     const ar = (t0 && t0.image) ? t0.image.width / t0.image.height : 1;
@@ -107,6 +169,7 @@
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: t0, transparent: false, alphaTest: 0.42, depthWrite: true, fog: true
     }));
+    if (tint) sp.material.color.setHex(tint);
     sp.scale.set(w, h, 1);
     // 抬高 6cm：底边与地面共面会产生 z-fighting，近看是一条抖动的亮线
     sp.position.y = h * 0.5 + 0.06 + (yOffset || 0);
@@ -411,8 +474,8 @@
 
     camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 5, 4200);
 
-    scene.add(new THREE.HemisphereLight(0xe8f4ff, 0x9cc46e, 0.78));
-    const dir = new THREE.DirectionalLight(0xfff4e0, 0.5);
+    scene.add(new THREE.HemisphereLight(0xe8f4ff, 0x9cc46e, 0.86));
+    const dir = new THREE.DirectionalLight(0xfff4e0, 0.38);
     dir.position.set(80, 150, 60);
     scene.add(dir);
 
@@ -437,7 +500,7 @@
     umbrellaTex = makeUmbrellaTex();
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(CFG.world * 6, CFG.world * 6),
-      new THREE.MeshBasicMaterial({ map: makePaveTex() })
+      new THREE.MeshBasicMaterial({ map: makePaveTex(), color: 0xb2a8c4 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -469,9 +532,9 @@
 
   // 柏油 + 人行道 + 路缘石 + 车道虚线（马卡龙配色：浅紫路面，参考 hole.io 风格）
   function buildRoadNetwork() {
-    const roadMat = new THREE.MeshBasicMaterial({ color: 0x776d8c });
-    const sideMat = new THREE.MeshBasicMaterial({ color: 0xc0b6c8 });
-    const curbMat = new THREE.MeshBasicMaterial({ color: 0xded7e6 });
+    const roadMat = new THREE.MeshBasicMaterial({ color: 0x726690 });
+    const sideMat = new THREE.MeshBasicMaterial({ color: 0xc4bacf });
+    const curbMat = new THREE.MeshBasicMaterial({ color: 0xcfc6d8 });
     const len = CFG.world * 2;
     const addRoad = (axis, pos) => {
       const w = axis === 'x' ? len : ROAD_W;
@@ -599,7 +662,7 @@
 
   // 街区铺装地坪（参考的城市地面是连续硬铺装，草地只留公园/花坛）
   function buildBlocks(xs, zs) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xcac1d2 });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xb9afca });
     for (const [x0, x1] of xs) {
       for (const [z0, z1] of zs) {
         const w = x1 - x0, d = z1 - z0;
@@ -616,28 +679,54 @@
   // 欧式联排小楼：红砖/灰泥 + 红瓦坡顶 + 烟囱 + 底层店面
   function buildRowHouse(targetW) {
     const g = new THREE.Group();
-    const key = pick(['bld_shop_pink', 'bld_shop_cream', 'bld_shop_mint', 'bld_shop_cream']);
-    const w = targetW || 16;
-    const h = (w / assetAR(key)) * rand(1.0, 1.18);
-    const sp = spriteOf(key, h);
-    g.add(sp);
-    return { group: g, radius: w * 0.5, mass: 46 + h * 2.2, boxH: h };
+    const key = pick(['facade_pink', 'facade_cream', 'facade_mint', 'facade_cream']);
+    const w = (targetW || 13) * 0.7;
+    const d = w * rand(0.8, 1.05);
+    const floors = 2 + (Math.random() < 0.55 ? 1 : 0);
+    const floorH = 5.3;
+    const h = floors * floorH;
+    const rc = pick(SHOP_ROOFS);
+    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 5.6, floorH), [facadeMat(key), roofMatOf(rc)]);
+    g.add(body);
+    addParapet(g, w, h, d, rc);
+    return { group: g, radius: w * 0.5, mass: 46 + h * 2.2 };
   }
   // 高层公寓：灰泥板楼 + 平屋顶女儿墙 + 屋顶水箱空调机
   function buildAptTower() {
     const g = new THREE.Group();
-    const h = rand(30, 42);
-    const sp = spriteOf('bld_apt', h);
-    g.add(sp);
-    return { group: g, radius: sp.userData.w * 0.40, mass: 110 + h * 3, boxH: h };
+    const key = Math.random() < 0.5 ? 'facade_cream' : 'facade_mint';
+    const w = rand(12, 17), d = rand(12, 17);
+    const floors = 4 + Math.floor(rand(0, 5));
+    const floorH = 4.6;
+    const h = floors * floorH;
+    const rc = pick(APT_ROOFS);
+    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 5.4, floorH), [facadeMat(key), roofMatOf(rc)]);
+    g.add(body);
+    addParapet(g, w, h, d, rc);
+    // 屋顶水箱
+    if (Math.random() < 0.7) {
+      const tank = new THREE.Mesh(cylGeo, new THREE.MeshLambertMaterial({ color: 0xa89880 }));
+      tank.scale.set(1.4, 2.0, 1.4);
+      tank.position.set(rand(-w * 0.2, w * 0.2), h + 1.2, rand(-d * 0.2, d * 0.2));
+      g.add(tank);
+    }
+    return { group: g, radius: w * 0.5, mass: 90 + floors * 16 };
   }
   // 玻璃幕墙塔楼
   function buildGlassTower() {
     const g = new THREE.Group();
-    const h = rand(44, 62);
-    const sp = spriteOf('bld_office', h);
-    g.add(sp);
-    return { group: g, radius: sp.userData.w * 0.38, mass: 180 + h * 3, boxH: h };
+    const w = rand(13, 19), d = rand(13, 19);
+    const floors = 8 + Math.floor(rand(0, 9));
+    const pairH = 9.6;                       // 贴图一张 = 两层
+    const h = Math.ceil(floors / 2) * pairH;
+    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 4.8, pairH), [facadeMat('facade_glass'), roofMatOf(0x66737f)]);
+    g.add(body);
+    addParapet(g, w, h, d, 0x66737f);
+    const mech = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x8d97a3 }));
+    mech.scale.set(w * 0.45, 2.6, d * 0.45);
+    mech.position.y = h + 1.3;
+    g.add(mech);
+    return { group: g, radius: w * 0.5, mass: 130 + floors * 9 };
   }
   // 厂房仓库：锯齿屋顶 + 烟囱
   function buildWarehouse() {
@@ -664,7 +753,7 @@
     const g = new THREE.Group();
     const pine = Math.random() < 0.28;
     const h = pine ? rand(6.2, 8.4) : rand(6.4, 8.2);
-    const sp = spriteOf(pine ? 'tree_pine' : 'tree_cloud', h);
+    const sp = spriteOf(pine ? 'tree_pine' : 'tree_cloud', h, 0, 0xb9ceb4);
     g.add(sp);
     return { group: g, radius: sp.userData.w * 0.40, mass: 12 };
   }
@@ -691,13 +780,13 @@
   }
   function buildBush() {
     const g = new THREE.Group();
-    const sp = spriteOf('bush', rand(1.6, 2.2));
+    const sp = spriteOf('bush', rand(1.6, 2.2), 0, 0xb9ceb4);
     g.add(sp);
     return { group: g, radius: sp.userData.w * 0.42, mass: 4 };
   }
   function buildFlower() {
     const g = new THREE.Group();
-    g.add(spriteOf('planter', rand(1.4, 1.8)));
+    g.add(spriteOf('planter', rand(1.4, 1.8), 0, 0xd2c8c0));
     return { group: g, radius: 0.5, mass: 1 };
   }
   function buildBench() {
@@ -747,9 +836,7 @@
         new THREE.Vector3(x - hw, 0, z - hd),
         new THREE.Vector3(x + hw, res.boxH, z + hd)
       );
-    } else if (kind === 'row' || kind === 'tower') {
-      try { box = new THREE.Box3().setFromObject(res.group); } catch (e) { box = null; }
-    }
+    } else // 3D 建筑有真实体积，不参与遮挡渐隐（材质共享，改 opacity 会串味）
     preys.push({ group: res.group, radius: res.radius, mass: res.mass, eaten: false, eater: null, kind, box, fade: 1 });
     placed.push({ x, z, r: res.radius * 0.55 });
   }
@@ -793,12 +880,12 @@
               for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 7) { clear = false; break; }
               if (clear) addPrey(buildRowHouse(w), x, z, 'row', s.rot);
             }
-            t += w + rand(0.1, 0.7);
+            t += w + rand(1.6, 3.4);
           }
         }
         // 街区内部：公寓 / 塔楼 / 厂房，靠街区中心填充
         const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-        const inner = 2 + (Math.random() < 0.7 ? 1 : 0);
+        const inner = 1 + (Math.random() < 0.55 ? 1 : 0);
         for (let i = 0; i < inner; i++) {
           for (let a = 0; a < 24; a++) {
             const x = rand(cx - bw / 2 + 26, cx + bw / 2 - 26);
@@ -821,7 +908,7 @@
     placeStreetTrees();
     placeSidewalkProps();
     placeWalker(26);
-    placeTraffic(20);
+    placeTraffic(38);
     placeScatter();
   }
 
@@ -849,7 +936,7 @@
 
   // 沿人行道成排行道树（左右交错，避免过密）
   function placeStreetTrees() {
-    const step = 33;
+    const step = 44;
     for (const r of ROAD_Z) {
       let flip = 0;
       for (let t = -CFG.world + 28; t < CFG.world - 28; t += step) {
@@ -1064,8 +1151,11 @@
     const kill = (g) => {
       g.traverse((o) => {
         if ((o.isMesh || o.isSprite) && o.material) {
-          if (o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose();
-          o.material.dispose();
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) {
+            if (m.map && m.map.isCanvasTexture) m.map.dispose();
+            m.dispose();
+          }
         }
       });
       scene.remove(g);
@@ -1285,7 +1375,7 @@
     const p = player ? player.group.position : new THREE.Vector3();
     // 视角随体型演进：占比恒定，俯角 40°(贴地矮视角,能看建筑立面)->60°(高空)
     const t = clamp((r - CFG.startRadius) / (CFG.maxRadius - CFG.startRadius), 0, 1);
-    const theta = (36 + t * 22) * Math.PI / 180;
+    const theta = (34 + t * 16) * Math.PI / 180;
     const D = 13.5 * r;
     camera.position.set(p.x, D * Math.sin(theta), p.z + D * Math.cos(theta));
     camera.lookAt(p.x, 0, p.z);
