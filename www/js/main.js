@@ -75,6 +75,12 @@
     facade_cream: ['assets/facade_cream.png', 1],
     facade_mint: ['assets/facade_mint.png', 1],
     facade_glass: ['assets/facade_glass.png', 1],
+    facade_s1: ['assets/facade_s1.png', 1],
+    facade_s2: ['assets/facade_s2.png', 1],
+    facade_s3: ['assets/facade_s3.png', 1],
+    facade_s4: ['assets/facade_s4.png', 1],
+    facade_apt: ['assets/facade_apt.png', 1],
+    facade_office: ['assets/facade_office.png', 1],
     balloon: ['assets/balloon.png', 1],
     icecream: ['assets/icecream.png', 1],
     corgi: ['assets/corgi.png', 1],
@@ -104,8 +110,8 @@
   }
   // ===== 3D 建筑体块 =====
   const facMats = {};
-  const SHOP_ROOFS = [0xe8785f, 0xd99a6a, 0x9fa8d4, 0x86c79a, 0xf09a72];
-  const APT_ROOFS = [0xb9aed0, 0xc9b6a8];
+  const SHOP_ROOFS = [0xcf7f68, 0xc08a6a, 0x93a0c4, 0x86b094, 0xd08d6e];
+  const APT_ROOFS = [0xa89cc0, 0xbcaa9c];
   const roofMats = {};
   function roofMatOf(hex) {
     if (!roofMats[hex]) roofMats[hex] = new THREE.MeshLambertMaterial({ color: hex });
@@ -127,7 +133,7 @@
       idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
       vi += 4;
     };
-    const uw = w / bayW, vh = h / floorH, ud = d / bayW;
+    const uw = 1, vh = 1, ud = 1;   // 整栋楼一张立面，不做平铺
     quad([-hw, 0, hd], [hw, 0, hd], [hw, h, hd], [-hw, h, hd], [0, 0, 1], uw, vh);
     quad([hw, 0, -hd], [-hw, 0, -hd], [-hw, h, -hd], [hw, h, -hd], [0, 0, -1], uw, vh);
     quad([hw, 0, hd], [hw, 0, -hd], [hw, h, -hd], [hw, h, hd], [1, 0, 0], ud, vh);
@@ -694,65 +700,44 @@
   // 欧式联排小楼：红砖/灰泥 + 红瓦坡顶 + 烟囱 + 底层店面
   function buildRowHouse(targetW) {
     const g = new THREE.Group();
-    const key = pick(['facade_pink', 'facade_mint', 'facade_pink', 'facade_cream']);
-    const w = (targetW || 13) * 0.7;
-    const d = w * rand(0.8, 1.05);
-    const floors = 2 + (Math.random() < 0.55 ? 1 : 0);
-    const floorH = 4.6;
-    const h = floors * floorH;
+    const key = pick(['facade_s1', 'facade_s2', 'facade_s3', 'facade_s4']);
+    const w = targetW || 12;
+    const d = w * rand(0.85, 1.0);
+    const h = w * rand(0.95, 1.1);
     const rc = pick(SHOP_ROOFS);
-    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 5.6, floorH), [facadeMat(key), roofMatOf(rc)]);
+    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 1, 1), [facadeMat(key), roofMatOf(rc)]);
     g.add(body);
     addParapet(g, w, h, d, rc);
-    // 底层彩色雨篷：斜伸的短板 + 白色包边
-    const ac = pick([0xe8615a, 0x4a9ede, 0xf0b83c, 0x4fae7a, 0xd97ab8]);
-    const awn = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: ac }));
-    awn.scale.set(w * 0.88, 0.22, 1.5);
-    awn.position.set(0, floorH * 0.9, d / 2 + 0.62);
-    awn.rotation.x = -0.32;
-    g.add(awn);
-    const trim = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0xfffaf2 }));
-    trim.scale.set(w * 0.9, 0.1, 0.16);
-    trim.position.set(0, floorH * 0.9 - 0.32, d / 2 + 1.3);
-    g.add(trim);
     return { group: g, radius: w * 0.5, mass: 46 + h * 2.2 };
   }
   // 高层公寓：灰泥板楼 + 平屋顶女儿墙 + 屋顶水箱空调机
   function buildAptTower() {
     const g = new THREE.Group();
-    const key = Math.random() < 0.5 ? 'facade_cream' : 'facade_mint';
-    const w = rand(12, 17), d = rand(12, 17);
-    const floors = 4 + Math.floor(rand(0, 5));
-    const floorH = 4.6;
-    const h = floors * floorH;
+    const w = rand(11, 14), d = rand(11, 14);
+    const h = w * rand(1.5, 1.85);
     const rc = pick(APT_ROOFS);
-    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 5.4, floorH), [facadeMat(key), roofMatOf(rc)]);
+    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 1, 1), [facadeMat('facade_apt'), roofMatOf(rc)]);
     g.add(body);
     addParapet(g, w, h, d, rc);
-    // 屋顶水箱
-    if (Math.random() < 0.7) {
-      const tank = new THREE.Mesh(cylGeo, new THREE.MeshLambertMaterial({ color: 0xa89880 }));
-      tank.scale.set(1.4, 2.0, 1.4);
-      tank.position.set(rand(-w * 0.2, w * 0.2), h + 1.2, rand(-d * 0.2, d * 0.2));
-      g.add(tank);
-    }
-    return { group: g, radius: w * 0.5, mass: 90 + floors * 16 };
+    const tank = new THREE.Mesh(cylGeo, new THREE.MeshLambertMaterial({ color: 0xb8a894 }));
+    tank.scale.set(1.4, 2.0, 1.4);
+    tank.position.set(rand(-w * 0.2, w * 0.2), h + 1.2, rand(-d * 0.2, d * 0.2));
+    g.add(tank);
+    return { group: g, radius: w * 0.5, mass: 90 + h * 4 };
   }
   // 玻璃幕墙塔楼
   function buildGlassTower() {
     const g = new THREE.Group();
-    const w = rand(13, 19), d = rand(13, 19);
-    const floors = 8 + Math.floor(rand(0, 9));
-    const pairH = 9.6;                       // 贴图一张 = 两层
-    const h = Math.ceil(floors / 2) * pairH;
-    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 4.8, pairH), [facadeMat('facade_glass'), roofMatOf(0x66737f)]);
+    const w = rand(11, 14), d = rand(11, 14);
+    const h = w * rand(2.4, 3.0);
+    const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 1, 1), [facadeMat('facade_office'), roofMatOf(0x66737f)]);
     g.add(body);
     addParapet(g, w, h, d, 0x66737f);
-    const mech = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x8d97a3 }));
+    const mech = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x9aa4b4 }));
     mech.scale.set(w * 0.45, 2.6, d * 0.45);
     mech.position.y = h + 1.3;
     g.add(mech);
-    return { group: g, radius: w * 0.5, mass: 130 + floors * 9 };
+    return { group: g, radius: w * 0.5, mass: 130 + h * 3 };
   }
   // 厂房仓库：锯齿屋顶 + 烟囱
   function buildWarehouse() {
