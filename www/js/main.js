@@ -357,21 +357,18 @@
   function makeHoleTex() {
     const s = 128;
     const c = cv(s, s); const x = c.getContext('2d');
-    const cx = s * 0.56, cyy = s * 0.42;
-    const g = x.createRadialGradient(cx, cyy, 0, cx, cyy, s * 0.72);
-    g.addColorStop(0.0, '#002878');
-    g.addColorStop(0.5, '#0a4298');
-    g.addColorStop(0.8, '#1f6cc4');
-    g.addColorStop(1.0, '#3a9cf0');
+    // 深不见底的黑蓝渐变，只在最外缘提亮（参考的洞是纯黑洞+一线亮边，
+    // 之前那圈白环和粗蓝带像游泳圈）
+    const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s * 0.5);
+    g.addColorStop(0.0, '#000515');
+    g.addColorStop(0.42, '#00102f');
+    g.addColorStop(0.70, '#042f74');
+    g.addColorStop(0.88, '#1462b8');
+    g.addColorStop(1.0, '#48a6ee');
     x.fillStyle = g; x.fillRect(0, 0, s, s);
-    // 同心唇环（宽约半径 31%，参考同款亮蓝环带）
-    x.strokeStyle = '#3aa9fc';
-    x.lineWidth = s * 0.145;
-    x.beginPath(); x.arc(s / 2, s / 2, s * 0.45, 0, 6.28); x.stroke();
-    // 唇环内缘白色高光（参考的唇环是内白外蓝双色）
-    x.strokeStyle = 'rgba(255,255,255,0.8)';
-    x.lineWidth = s * 0.06;
-    x.beginPath(); x.arc(s / 2, s / 2, s * 0.372, 0, 6.28); x.stroke();
+    x.strokeStyle = 'rgba(190,232,255,0.55)';
+    x.lineWidth = s * 0.018;
+    x.beginPath(); x.arc(s / 2, s / 2, s * 0.487, 0, 6.28); x.stroke();
     const t = new THREE.CanvasTexture(c);
     return t;
   }
@@ -430,7 +427,7 @@
     hipGeo.rotateY(Math.PI / 4);   // 让四坡屋顶的底与建筑平面对齐
     holeGeo = new THREE.CircleGeometry(0.8, 40);
     holeWallGeo = new THREE.CylinderGeometry(0.8, 0.8, 1, 40, 1, true);
-    toothMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    toothMat = new THREE.MeshBasicMaterial({ color: 0xfff8ee, transparent: true, depthWrite: false });
     dashTex = makeDashTex();
     crossTex = makeCrossTex();
 
@@ -1021,7 +1018,7 @@
     const g = new THREE.Group();
     // 外圈光晕（参考几乎没有，仅一丝提示）
     const glow = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40),
-      new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.1, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.055, depthWrite: false }));
     glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; glow.renderOrder = 0.5; g.add(glow);
     // 洞口遮罩（蓝色漩涡贴图：偏心渐变+亮蓝唇环；depthTest:false + 高 renderOrder 压在透明路面标线之上）
     const holeMat = new THREE.MeshBasicMaterial({ map: holeTex, transparent: true, depthTest: false, depthWrite: false });
@@ -1031,14 +1028,8 @@
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.86, 40),
       new THREE.MeshBasicMaterial({ color: opts.color, transparent: true, depthTest: false, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.renderOrder = 19; g.add(ring);
-    const tc = 18;
-    for (let i = 0; i < tc; i++) {
-      const a = i / tc * Math.PI * 2;
-      const t = new THREE.Mesh(boxGeo, toothMat);
-      t.scale.set(0.12, 0.22, 0.12);
-      t.position.set(Math.cos(a) * 0.56, 0.14, Math.sin(a) * 0.56);
-      t.rotation.y = -a; g.add(t);
-    }
+    // 牙齿已去掉：生成立体的白色小方块浮在洞口上很假，参考的洞是干净的深坑。
+    // 保留 toothMat 以免其它地方引用报错。
     return g;
   }
   function makeMouth(opts) {
