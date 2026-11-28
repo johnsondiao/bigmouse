@@ -3,7 +3,7 @@
 
   // ===================== 配置 =====================
   const CFG = {
-    world: 200,
+    world: 300,
     duration: 120,
     startRadius: 3.4,
     maxRadius: 52,
@@ -13,10 +13,10 @@
     eatRatio: 1.15
   };
 
-  const ROAD_X = [-90, 0, 90];
-  const ROAD_Z = [-90, 0, 90];
-  const ROAD_W = 22;
-  const SIDE_W = 3.5;
+  const ROAD_X = [-180, -90, 0, 90, 180];
+  const ROAD_Z = [-180, -90, 0, 90, 180];
+  const ROAD_W = 14;
+  const SIDE_W = 3.2;
   const OCC = ROAD_W / 2 + SIDE_W;   // 道路+人行道占的半宽
 
   // ===================== 城市色板（低饱和，参考城市天际线） =====================
@@ -93,6 +93,10 @@
     }
     if (!keys.length) done();
   }
+  function assetAR(key) {
+    const t = texs[key];
+    return (t && t.image) ? t.image.width / t.image.height : 1;
+  }
   // 竖立贴片：底边贴地，高 worldH，宽按图片原始比例（保证不变形）
   function spriteOf(key, worldH, yOffset) {
     const t = texs[key];
@@ -101,10 +105,11 @@
     const h = worldH || ASSETS[key][1];
     const w = h * ar;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: t0, transparent: true, alphaTest: 0.2, depthWrite: true, fog: true
+      map: t0, transparent: false, alphaTest: 0.42, depthWrite: true, fog: true
     }));
     sp.scale.set(w, h, 1);
-    sp.position.y = h * 0.5 + (yOffset || 0);
+    // 抬高 6cm：底边与地面共面会产生 z-fighting，近看是一条抖动的亮线
+    sp.position.y = h * 0.5 + 0.06 + (yOffset || 0);
     sp.userData.w = w; sp.userData.h = h;
     return sp;
   }
@@ -113,7 +118,7 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const inOcean = (x, z) => (x > 100 && z > 100);
+  const inOcean = (x, z) => (x > CFG.world * 0.68 && z > CFG.world * 0.68);
   let stickBase = null, stickKnob = null, playerTag = null, playerTagBall = null, playerTagNum = null, playerTagText = null;
   const aiTags = [];
   const ray = new THREE.Ray(), tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpProj = new THREE.Vector3();
@@ -213,9 +218,10 @@
         pr.fade += (target - pr.fade) * 0.28;
         if (Math.abs(pr.fade - target) < 0.02) pr.fade = target;
         const f = pr.fade;
+        const transp = f < 0.995;
         pr.group.traverse(o => {
           if ((o.isMesh || o.isSprite) && o.material && o.renderOrder !== -2) {
-            o.material.transparent = true;
+            if (o.material.transparent !== transp) o.material.transparent = transp;
             o.material.opacity = f;
           }
         });
@@ -406,7 +412,7 @@
     scene.background = new THREE.Color(0x74b4ec);
     scene.fog = new THREE.Fog(0x74b4ec, 200, 400);
 
-    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2600);
+    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 5, 4200);
 
     scene.add(new THREE.HemisphereLight(0xe8f4ff, 0x9cc46e, 0.78));
     const dir = new THREE.DirectionalLight(0xfff4e0, 0.5);
@@ -434,7 +440,7 @@
     umbrellaTex = makeUmbrellaTex();
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(CFG.world * 6, CFG.world * 6),
-      new THREE.MeshLambertMaterial({ map: makePaveTex() })
+      new THREE.MeshBasicMaterial({ map: makePaveTex() })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -466,9 +472,9 @@
 
   // 柏油 + 人行道 + 路缘石 + 车道虚线（马卡龙配色：浅紫路面，参考 hole.io 风格）
   function buildRoadNetwork() {
-    const roadMat = new THREE.MeshLambertMaterial({ color: 0x8a819e });
-    const sideMat = new THREE.MeshLambertMaterial({ color: 0xb2a7ba });
-    const curbMat = new THREE.MeshLambertMaterial({ color: 0xd5cede });
+    const roadMat = new THREE.MeshBasicMaterial({ color: 0x776d8c });
+    const sideMat = new THREE.MeshBasicMaterial({ color: 0xc0b6c8 });
+    const curbMat = new THREE.MeshBasicMaterial({ color: 0xded7e6 });
     const len = CFG.world * 2;
     const addRoad = (axis, pos) => {
       const w = axis === 'x' ? len : ROAD_W;
@@ -493,14 +499,14 @@
       const ld = axis === 'x' ? 1.3 : len;
       const tex = dashTex.clone(); tex.needsUpdate = true; tex.repeat.set(len / 4.6, 1);
       const line = new THREE.Mesh(new THREE.PlaneGeometry(lw, ld),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xe8e4f0 }));
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xd6cfe0 }));
       line.rotation.x = -Math.PI / 2;
       line.position.set(axis === 'x' ? 0 : pos, 0.13, axis === 'x' ? pos : 0);
       scene.add(line);
       // 道路两侧白色实线边线
       for (const s of [-1, 1]) {
         const e = new THREE.Mesh(new THREE.PlaneGeometry(axis === 'x' ? len : 0.5, axis === 'x' ? 0.5 : len),
-          new THREE.MeshBasicMaterial({ color: 0xe8e4f0 }));
+          new THREE.MeshBasicMaterial({ color: 0xd6cfe0 }));
         e.rotation.x = -Math.PI / 2;
         const offE = ROAD_W / 2 - 0.9;
         if (axis === 'x') e.position.set(0, 0.14, pos + s * offE); else e.position.set(pos + s * offE, 0.14, 0);
@@ -519,7 +525,7 @@
         // 横向马路上的斑马线（条纹沿 Z）
         for (const s of [-1, 1]) {
           const t = crossTex.clone(); t.needsUpdate = true; t.repeat.set(1, 3);
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W - 8, 3.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: 0xeceaf2 }));
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W - 8, 3.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: 0xdcd6e6 }));
           m.rotation.x = -Math.PI / 2;
           m.position.set(rx + s * d, 0.16, rz);
           scene.add(m);
@@ -527,7 +533,7 @@
         // 纵向马路上的斑马线（条纹沿 X）
         for (const s of [-1, 1]) {
           const t = crossTex.clone(); t.needsUpdate = true; t.repeat.set(3, 1);
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, ROAD_W - 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: 0xeceaf2 }));
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, ROAD_W - 8), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: 0xdcd6e6 }));
           m.rotation.x = -Math.PI / 2;
           m.position.set(rx, 0.16, rz + s * d);
           scene.add(m);
@@ -568,9 +574,9 @@
     const parkMat = new THREE.MeshLambertMaterial({ color: 0x77c253 });
     const plazaMat = new THREE.MeshLambertMaterial({ color: 0xe3dcef });
     const place = (mat, size) => {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 9; i++) {
         let x, z, tries = 0;
-        do { x = rand(-190, 190); z = rand(-190, 190); tries++; }
+        do { x = rand(-CFG.world * 0.94, CFG.world * 0.94); z = rand(-CFG.world * 0.94, CFG.world * 0.94); tries++; }
         while (tries < 20 && (onRoad(x, z) || inOcean(x, z) || Math.hypot(x, z) < 30));
         const p = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
         p.rotation.x = -Math.PI / 2; p.position.set(x, 0.015, z); p.receiveShadow = true; scene.add(p);
@@ -583,9 +589,9 @@
   // 边缘远景：用同款楼房贴片往外铺一圈，靠雾融进天空（比灰盒子自然）
   function buildSkyline() {
     const keys = ['bld_shop_pink', 'bld_shop_cream', 'bld_shop_mint', 'bld_apt', 'bld_office'];
-    for (let i = 0; i < 96; i++) {
+    for (let i = 0; i < 132; i++) {
       const a = Math.random() * Math.PI * 2;
-      const rr = 207 + Math.random() * 55;
+      const rr = CFG.world * 1.02 + Math.random() * CFG.world * 0.22;
       const h = rand(9, 24);
       const sp = spriteOf(pick(keys), h);
       sp.position.x = Math.cos(a) * rr;
@@ -596,7 +602,7 @@
 
   // 街区铺装地坪（参考的城市地面是连续硬铺装，草地只留公园/花坛）
   function buildBlocks(xs, zs) {
-    const mat = new THREE.MeshLambertMaterial({ color: 0xbcb2c6 });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xcac1d2 });
     for (const [x0, x1] of xs) {
       for (const [z0, z1] of zs) {
         const w = x1 - x0, d = z1 - z0;
@@ -611,18 +617,19 @@
 
   // ===================== 建筑原型（参考城市天际线） =====================
   // 欧式联排小楼：红砖/灰泥 + 红瓦坡顶 + 烟囱 + 底层店面
-  function buildRowHouse() {
+  function buildRowHouse(targetW) {
     const g = new THREE.Group();
     const key = pick(['bld_shop_pink', 'bld_shop_cream', 'bld_shop_mint', 'bld_shop_cream']);
-    const h = rand(11.5, 14.5);
+    const w = targetW || 16;
+    const h = (w / assetAR(key)) * rand(1.0, 1.18);
     const sp = spriteOf(key, h);
     g.add(sp);
-    return { group: g, radius: sp.userData.w * 0.42, mass: 46 + h * 2.2, boxH: h };
+    return { group: g, radius: w * 0.5, mass: 46 + h * 2.2, boxH: h };
   }
   // 高层公寓：灰泥板楼 + 平屋顶女儿墙 + 屋顶水箱空调机
   function buildAptTower() {
     const g = new THREE.Group();
-    const h = rand(26, 36);
+    const h = rand(30, 42);
     const sp = spriteOf('bld_apt', h);
     g.add(sp);
     return { group: g, radius: sp.userData.w * 0.40, mass: 110 + h * 3, boxH: h };
@@ -630,7 +637,7 @@
   // 玻璃幕墙塔楼
   function buildGlassTower() {
     const g = new THREE.Group();
-    const h = rand(38, 52);
+    const h = rand(44, 62);
     const sp = spriteOf('bld_office', h);
     g.add(sp);
     return { group: g, radius: sp.userData.w * 0.38, mass: 180 + h * 3, boxH: h };
@@ -732,7 +739,7 @@
     // blob 投影（柔和接触阴影，移动端稳定显示，不依赖 shadow map）
     const blob = new THREE.Mesh(
       new THREE.CircleGeometry(Math.max(res.radius * 1.08, 0.7), 24),
-      new THREE.MeshBasicMaterial({ color: 0x2c2340, transparent: true, opacity: 0.13, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0x2c2340, transparent: true, opacity: 0.2, depthWrite: false })
     );
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.18; blob.renderOrder = -2; res.group.add(blob);
     let box = null;
@@ -778,23 +785,23 @@
           if (!s.street) continue;
           let t = s.from + 8;
           while (t < s.to - 14) {
-            const w = rand(11, 15);
+            const w = rand(15, 20);
             if (t + w > s.to - 6) break;
             const c = t + w / 2;
-            const inset = rand(9, 12);
+            const inset = rand(5.5, 8);
             const x = s.axis === 'x' ? s.fixed + (s.fixed === x0 ? inset : -inset) : c;
             const z = s.axis === 'x' ? c : s.fixed + (s.fixed === z0 ? inset : -inset);
             if (!inOcean(x, z) && Math.hypot(x, z) > 12) {
               let clear = true;
               for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 7) { clear = false; break; }
-              if (clear) addPrey(buildRowHouse(), x, z, 'row', s.rot);
+              if (clear) addPrey(buildRowHouse(w), x, z, 'row', s.rot);
             }
-            t += w + rand(0.4, 1.4);
+            t += w + rand(0.1, 0.7);
           }
         }
         // 街区内部：公寓 / 塔楼 / 厂房，靠街区中心填充
         const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-        const inner = 3 + (Math.random() < 0.6 ? 1 : 0);
+        const inner = 2 + (Math.random() < 0.7 ? 1 : 0);
         for (let i = 0; i < inner; i++) {
           for (let a = 0; a < 24; a++) {
             const x = rand(cx - bw / 2 + 26, cx + bw / 2 - 26);
@@ -802,10 +809,11 @@
             if (cx - bw / 2 + 26 > cx + bw / 2 - 26 || cz - bd / 2 + 26 > cz + bd / 2 - 26) break;
             if (inOcean(x, z) || Math.hypot(x, z) < 16) continue;
             let good = true;
-            for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 12) { good = false; break; }
+            for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 19) { good = false; break; }
             if (!good) continue;
             const r = Math.random();
-            const res = r < 0.5 ? buildAptTower() : (r < 0.85 ? buildGlassTower() : buildWarehouse());
+            const res = r < 0.48 ? buildRowHouse(rand(18, 26))
+              : (r < 0.76 ? buildAptTower() : buildGlassTower());
             addPrey(res, x, z, 'tower', rand(0, 6.28));
             break;
           }
@@ -815,8 +823,8 @@
     // 街道设施
     placeStreetTrees();
     placeSidewalkProps();
-    placeWalker(16);
-    placeTraffic(12);
+    placeWalker(26);
+    placeTraffic(20);
     placeScatter();
   }
 
@@ -832,7 +840,7 @@
     let made = 0, guard = 0;
     while (made < 3 && guard < 200) {
       guard++;
-      const x = rand(-170, 170), z = rand(-170, 170);
+      const x = rand(-CFG.world * 0.84, CFG.world * 0.84), z = rand(-CFG.world * 0.84, CFG.world * 0.84);
       if (onRoad(x, z) || inOcean(x, z) || Math.hypot(x, z) < 24) continue;
       let ok = true;
       for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 16) { ok = false; break; }
@@ -844,7 +852,7 @@
 
   // 沿人行道成排行道树（左右交错，避免过密）
   function placeStreetTrees() {
-    const step = 22;
+    const step = 33;
     for (const r of ROAD_Z) {
       let flip = 0;
       for (let t = -CFG.world + 28; t < CFG.world - 28; t += step) {
@@ -868,7 +876,7 @@
   function placeSidewalkProps() {
     for (const r of ROAD_Z) {
       let flip = 0;
-      for (let t = -CFG.world + 36; t < CFG.world - 36; t += 40) {
+      for (let t = -CFG.world + 36; t < CFG.world - 36; t += 52) {
         const s = (flip++ % 2 === 0) ? 1 : -1;
         const z = r + s * (ROAD_W / 2 + SIDE_W / 2);
         if (!inOcean(t, z) && Math.hypot(t, z) > 12) addPrey(buildStreetLamp(), t, z, 'lamp');
@@ -876,7 +884,7 @@
     }
     for (const r of ROAD_X) {
       let flip = 0;
-      for (let t = -CFG.world + 36; t < CFG.world - 36; t += 40) {
+      for (let t = -CFG.world + 36; t < CFG.world - 36; t += 52) {
         const s = (flip++ % 2 === 0) ? 1 : -1;
         const x = r + s * (ROAD_W / 2 + SIDE_W / 2);
         if (!inOcean(x, t) && Math.hypot(x, t) > 12) addPrey(buildStreetLamp(), x, t, 'lamp');
@@ -884,7 +892,7 @@
     }
     // 公交站
     for (const r of ROAD_Z) {
-      for (let t = -CFG.world + 60; t < CFG.world - 60; t += 80) {
+      for (let t = -CFG.world + 60; t < CFG.world - 60; t += 96) {
         const z = r + (ROAD_W / 2 + SIDE_W / 2 + 1.6);
         if (!inOcean(t, z) && Math.hypot(t, z) > 14) {
           const res = buildBusStop();
@@ -910,14 +918,14 @@
   function placeWalker(n) {
     for (let i = 0; i < n; i++) {
       for (let t = 0; t < 20; t++) {
-        const x = rand(-185, 185), z = rand(-185, 185);
+        const x = rand(-CFG.world * 0.9, CFG.world * 0.9), z = rand(-CFG.world * 0.9, CFG.world * 0.9);
         if (inOcean(x, z) || onRoad(x, z) || Math.hypot(x, z) < 12) continue;
         const res = buildPerson();
         res.group.position.set(x, 0, z);
         scene.add(res.group);
         preys.push({
           group: res.group, radius: res.radius, mass: res.mass, eaten: false, eater: null, kind: 'person',
-          parts: res.parts, walk: { tx: rand(-180, 180), tz: rand(-180, 180), spd: rand(0, 3), phase: rand(0, 6.28) }
+          parts: res.parts, walk: { tx: rand(-CFG.world * 0.88, CFG.world * 0.88), tz: rand(-CFG.world * 0.88, CFG.world * 0.88), spd: rand(0, 3), phase: rand(0, 6.28) }
         });
         break;
       }
@@ -971,7 +979,7 @@
       let made = 0, guard = 0;
       while (made < n && guard < 300) {
         guard++;
-        const x = rand(-190, 190), z = rand(-190, 190);
+        const x = rand(-CFG.world * 0.94, CFG.world * 0.94), z = rand(-CFG.world * 0.94, CFG.world * 0.94);
         if (onRoad(x, z) || inOcean(x, z) || Math.hypot(x, z) < 14) continue;
         let ok = true;
         for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 2.5) { ok = false; break; }
@@ -1062,7 +1070,16 @@
     }
   }
   function clearGame() {
-    for (const p of preys) scene.remove(p.group);
+    const kill = (g) => {
+      g.traverse((o) => {
+        if ((o.isMesh || o.isSprite) && o.material) {
+          if (o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose();
+          o.material.dispose();
+        }
+      });
+      scene.remove(g);
+    };
+    for (const p of preys) kill(p.group);
     for (const m of mouths) scene.remove(m.group);
     preys = []; mouths = []; ais = []; player = null;
   }
@@ -1146,7 +1163,7 @@
     if (d < 2) {
       w.tx = rand(-CFG.world + 15, CFG.world - 15);
       w.tz = rand(-CFG.world + 15, CFG.world - 15);
-      if (inOcean(w.tx, w.tz)) { w.tx = -100; w.tz = -100; }
+      if (inOcean(w.tx, w.tz)) { w.tx = -CFG.world * 0.4; w.tz = -CFG.world * 0.4; }
       dx = w.tx - p.group.position.x; dz = w.tz - p.group.position.z; d = Math.hypot(dx, dz);
     }
     const sp = 4 + w.spd;
@@ -1277,14 +1294,14 @@
     const p = player ? player.group.position : new THREE.Vector3();
     // 视角随体型演进：占比恒定，俯角 40°(贴地矮视角,能看建筑立面)->60°(高空)
     const t = clamp((r - CFG.startRadius) / (CFG.maxRadius - CFG.startRadius), 0, 1);
-    const theta = (40 + t * 20) * Math.PI / 180;
-    const D = 10.5 * r;
+    const theta = (36 + t * 22) * Math.PI / 180;
+    const D = 13.5 * r;
     camera.position.set(p.x, D * Math.sin(theta), p.z + D * Math.cos(theta));
     camera.lookAt(p.x, 0, p.z);
     // 雾随相机高度外推：小洞保持原雾；大洞高空时把雾推到地平线，避免全城被糊
     if (scene.fog) {
-      scene.fog.near = Math.max(150, D * 0.55);
-      scene.fog.far = Math.max(330, D * 1.15);
+      scene.fog.near = D * 1.02 + 10;
+      scene.fog.far = D * 1.02 + 640;
     }
   }
   function loop() {
