@@ -41,9 +41,11 @@ html, body {
   padding:14px 18px; pointer-events:none;
 }
 .hud-item {
-  background:rgba(0,0,0,.35); color:#fff;
+  background:rgba(255,255,255,.94); color:#5b4a78;
   font-size:18px; font-weight:bold;
-  padding:8px 14px; border-radius:12px;
+  padding:7px 16px; border-radius:22px;
+  border:2px solid #fff;
+  box-shadow:0 3px 0 rgba(140,120,180,.22), 0 5px 14px rgba(90,75,130,.18);
 }
 
 .stats { display:flex; justify-content:space-around; margin:18px 0; }

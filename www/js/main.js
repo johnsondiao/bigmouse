@@ -74,7 +74,11 @@
     facade_pink: ['assets/facade_pink.png', 1],
     facade_cream: ['assets/facade_cream.png', 1],
     facade_mint: ['assets/facade_mint.png', 1],
-    facade_glass: ['assets/facade_glass.png', 1]
+    facade_glass: ['assets/facade_glass.png', 1],
+    balloon: ['assets/balloon.png', 1],
+    icecream: ['assets/icecream.png', 1],
+    corgi: ['assets/corgi.png', 1],
+    sakura: ['assets/sakura.png', 1]
   };
   const texs = {};
   // 预加载全部贴图，完成后回调
@@ -100,8 +104,8 @@
   }
   // ===== 3D 建筑体块 =====
   const facMats = {};
-  const SHOP_ROOFS = [0xa85f4a, 0x9a6a52, 0x8d8b90, 0x76846f, 0xb0694f];
-  const APT_ROOFS = [0x9a8f86, 0x8d8f96];
+  const SHOP_ROOFS = [0xe8785f, 0xd99a6a, 0x9fa8d4, 0x86c79a, 0xf09a72];
+  const APT_ROOFS = [0xb9aed0, 0xc9b6a8];
   const roofMats = {};
   function roofMatOf(hex) {
     if (!roofMats[hex]) roofMats[hex] = new THREE.MeshLambertMaterial({ color: hex });
@@ -184,6 +188,7 @@
   const inOcean = (x, z) => (x > CFG.world * 0.68 && z > CFG.world * 0.68);
   let stickBase = null, stickKnob = null, playerTag = null, playerTagBall = null, playerTagNum = null, playerTagText = null;
   const aiTags = [];
+  const balloons = [];
   const ray = new THREE.Ray(), tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpProj = new THREE.Vector3();
   // 动态 UI：虚拟摇杆（参考录屏的基座圈+方向球）与 LVL 等级标签
   function buildDynamicUI() {
@@ -200,16 +205,16 @@
       // 玩家等级标签：LVL 文本 + 黑底计数条（蓝色圆球 + n/10，参考录屏同款）
       playerTag = mk('position:fixed;left:-999px;top:-999px;transform:translate(-50%,-100%);pointer-events:none;z-index:25;text-align:center;');
       playerTagText = document.createElement('div');
-      playerTagText.style.cssText = 'font-weight:700;font-size:18px;color:#37c8ff;text-shadow:0 1px 3px rgba(0,0,0,0.6);letter-spacing:1px;';
+      playerTagText.style.cssText = 'font-weight:800;font-size:19px;color:#2fb8f2;text-shadow:0 2px 0 #fff,0 0 8px rgba(255,255,255,.85);letter-spacing:1px;';
       playerTagText.textContent = 'LVL 1';
       playerTag.appendChild(playerTagText);
       const bar = document.createElement('div');
-      bar.style.cssText = 'position:relative;width:96px;height:20px;margin:2px auto 0;background:#22242e;border:1.5px solid rgba(255,255,255,0.35);border-radius:11px;overflow:hidden;';
+      bar.style.cssText = 'position:relative;width:96px;height:20px;margin:2px auto 0;background:rgba(255,255,255,.95);border:2px solid #fff;border-radius:11px;overflow:hidden;box-shadow:0 2px 0 rgba(140,120,180,.25);';
       playerTagBall = document.createElement('div');
       playerTagBall.style.cssText = 'position:absolute;top:2.5px;left:2px;width:12px;height:12px;border-radius:50%;background:#37c8ff;';
       bar.appendChild(playerTagBall);
       playerTagNum = document.createElement('div');
-      playerTagNum.style.cssText = 'position:absolute;left:0;right:0;top:0;line-height:17px;font-size:11px;font-weight:700;color:#fff;text-align:center;';
+      playerTagNum.style.cssText = 'position:absolute;left:0;right:0;top:0;line-height:17px;font-size:11px;font-weight:800;color:#5b4a78;text-align:center;';
       playerTagNum.textContent = '0/10';
       bar.appendChild(playerTagNum);
       playerTag.appendChild(bar);
@@ -217,10 +222,10 @@
       for (let i = 0; i < CFG.aiCount; i++) {
         const t = mk('position:fixed;left:-999px;top:-999px;transform:translate(-50%,-100%);pointer-events:none;z-index:24;text-align:center;');
         const tri = document.createElement('div');
-        tri.style.cssText = 'width:0;height:0;margin:0 auto;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid #fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.5));';
+        tri.style.cssText = 'width:0;height:0;margin:0 auto;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid #fff;filter:drop-shadow(0 2px 3px rgba(110,95,150,0.45));';
         t.appendChild(tri);
         const tx = document.createElement('div');
-        tx.style.cssText = 'font-weight:700;font-size:12px;text-shadow:0 1px 3px rgba(0,0,0,0.65);';
+        tx.style.cssText = 'font-weight:800;font-size:12px;text-shadow:0 2px 0 #fff,0 0 6px rgba(255,255,255,.8);';
         tx.textContent = 'LVL 1';
         t.appendChild(tx);
         t._tri = tri; t._tx = tx;
@@ -334,8 +339,8 @@
   function makePaveTex() {
     const s = 256;
     const c = cv(s, s); const x = c.getContext('2d');
-    x.fillStyle = '#bcb2c6'; x.fillRect(0, 0, s, s);
-    x.strokeStyle = 'rgba(148,138,164,0.30)'; x.lineWidth = 1;
+    x.fillStyle = '#ded6ea'; x.fillRect(0, 0, s, s);
+    x.strokeStyle = 'rgba(186,175,206,0.35)'; x.lineWidth = 1;
     for (let i = 0; i <= s; i += 32) {
       x.beginPath(); x.moveTo(i + 0.5, 0); x.lineTo(i + 0.5, s); x.stroke();
       x.beginPath(); x.moveTo(0, i + 0.5); x.lineTo(s, i + 0.5); x.stroke();
@@ -469,8 +474,8 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
 
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x74b4ec);
-    scene.fog = new THREE.Fog(0x74b4ec, 200, 400);
+    scene.background = new THREE.Color(0x8ed6f5);
+    scene.fog = new THREE.Fog(0x8ed6f5, 200, 400);
 
     camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 5, 4200);
 
@@ -500,7 +505,7 @@
     umbrellaTex = makeUmbrellaTex();
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(CFG.world * 6, CFG.world * 6),
-      new THREE.MeshBasicMaterial({ map: makePaveTex(), color: 0xb2a8c4 })
+      new THREE.MeshBasicMaterial({ map: makePaveTex(), color: 0xd6cde4 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -510,6 +515,7 @@
     buildCrosswalks();
     buildGroundDecor();
     buildSkyline();
+    buildBalloons();
 
     const ocean = new THREE.Mesh(
       new THREE.PlaneGeometry(90, 90),
@@ -532,9 +538,9 @@
 
   // 柏油 + 人行道 + 路缘石 + 车道虚线（马卡龙配色：浅紫路面，参考 hole.io 风格）
   function buildRoadNetwork() {
-    const roadMat = new THREE.MeshBasicMaterial({ color: 0x726690 });
-    const sideMat = new THREE.MeshBasicMaterial({ color: 0xc4bacf });
-    const curbMat = new THREE.MeshBasicMaterial({ color: 0xcfc6d8 });
+    const roadMat = new THREE.MeshBasicMaterial({ color: 0x9a92bc });
+    const sideMat = new THREE.MeshBasicMaterial({ color: 0xe6dff0 });
+    const curbMat = new THREE.MeshBasicMaterial({ color: 0xf3edf8 });
     const len = CFG.world * 2;
     const addRoad = (axis, pos) => {
       const w = axis === 'x' ? len : ROAD_W;
@@ -646,6 +652,15 @@
     place(plazaMat, rand(32, 58));
   }
 
+  // 城市上空飘的草莓热气球（纯装饰，不吃不挡路）
+  function buildBalloons() {
+    for (let i = 0; i < 20; i++) {
+      const sp = spriteOf('balloon', rand(5, 8));
+      sp.position.set(rand(-CFG.world * 0.55, CFG.world * 0.55), rand(8, 15), rand(-CFG.world * 0.55, CFG.world * 0.55));
+      scene.add(sp);
+      balloons.push({ sp, y0: sp.position.y, ph: Math.random() * 6.28 });
+    }
+  }
   // 边缘远景：用同款楼房贴片往外铺一圈，靠雾融进天空（比灰盒子自然）
   function buildSkyline() {
     const keys = ['bld_shop_pink', 'bld_shop_cream', 'bld_shop_mint', 'bld_apt', 'bld_office'];
@@ -662,7 +677,7 @@
 
   // 街区铺装地坪（参考的城市地面是连续硬铺装，草地只留公园/花坛）
   function buildBlocks(xs, zs) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xb9afca });
+    const mat = new THREE.MeshBasicMaterial({ color: 0xdfd7ea });
     for (const [x0, x1] of xs) {
       for (const [z0, z1] of zs) {
         const w = x1 - x0, d = z1 - z0;
@@ -679,16 +694,27 @@
   // 欧式联排小楼：红砖/灰泥 + 红瓦坡顶 + 烟囱 + 底层店面
   function buildRowHouse(targetW) {
     const g = new THREE.Group();
-    const key = pick(['facade_pink', 'facade_cream', 'facade_mint', 'facade_cream']);
+    const key = pick(['facade_pink', 'facade_mint', 'facade_pink', 'facade_cream']);
     const w = (targetW || 13) * 0.7;
     const d = w * rand(0.8, 1.05);
     const floors = 2 + (Math.random() < 0.55 ? 1 : 0);
-    const floorH = 5.3;
+    const floorH = 4.6;
     const h = floors * floorH;
     const rc = pick(SHOP_ROOFS);
     const body = new THREE.Mesh(makeBuildingGeo(w, h, d, 5.6, floorH), [facadeMat(key), roofMatOf(rc)]);
     g.add(body);
     addParapet(g, w, h, d, rc);
+    // 底层彩色雨篷：斜伸的短板 + 白色包边
+    const ac = pick([0xe8615a, 0x4a9ede, 0xf0b83c, 0x4fae7a, 0xd97ab8]);
+    const awn = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: ac }));
+    awn.scale.set(w * 0.88, 0.22, 1.5);
+    awn.position.set(0, floorH * 0.9, d / 2 + 0.62);
+    awn.rotation.x = -0.32;
+    g.add(awn);
+    const trim = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0xfffaf2 }));
+    trim.scale.set(w * 0.9, 0.1, 0.16);
+    trim.position.set(0, floorH * 0.9 - 0.32, d / 2 + 1.3);
+    g.add(trim);
     return { group: g, radius: w * 0.5, mass: 46 + h * 2.2 };
   }
   // 高层公寓：灰泥板楼 + 平屋顶女儿墙 + 屋顶水箱空调机
@@ -753,7 +779,7 @@
     const g = new THREE.Group();
     const pine = Math.random() < 0.28;
     const h = pine ? rand(6.2, 8.4) : rand(6.4, 8.2);
-    const sp = spriteOf(pine ? 'tree_pine' : 'tree_cloud', h, 0, 0xb9ceb4);
+    const sp = spriteOf(pine ? 'tree_pine' : 'tree_cloud', h, 0, 0xe6f7d8);
     g.add(sp);
     return { group: g, radius: sp.userData.w * 0.40, mass: 12 };
   }
@@ -780,13 +806,13 @@
   }
   function buildBush() {
     const g = new THREE.Group();
-    const sp = spriteOf('bush', rand(1.6, 2.2), 0, 0xb9ceb4);
+    const sp = spriteOf('bush', rand(1.6, 2.2), 0, 0xe6f7d8);
     g.add(sp);
     return { group: g, radius: sp.userData.w * 0.42, mass: 4 };
   }
   function buildFlower() {
     const g = new THREE.Group();
-    g.add(spriteOf('planter', rand(1.4, 1.8), 0, 0xd2c8c0));
+    g.add(spriteOf('sakura', rand(2.2, 3.0)));
     return { group: g, radius: 0.5, mass: 1 };
   }
   function buildBench() {
@@ -811,6 +837,11 @@
   }
 
   // 行人：分高矮、可戴帽子，四肢用 pivot 便于摆动
+  function buildPet() {
+    const g = new THREE.Group();
+    g.add(spriteOf('corgi', rand(1.1, 1.5)));
+    return { group: g, radius: 0.5, mass: 0.9 };
+  }
   function buildPerson() {
     const g = new THREE.Group();
     g.add(spriteOf(pick(['ped_yellow', 'ped_red', 'ped_white']), rand(2.1, 2.6)));
@@ -825,7 +856,7 @@
     // blob 投影（柔和接触阴影，移动端稳定显示，不依赖 shadow map）
     const blob = new THREE.Mesh(
       new THREE.CircleGeometry(Math.max(res.radius * 1.08, 0.7), 24),
-      new THREE.MeshBasicMaterial({ color: 0x2c2340, transparent: true, opacity: 0.2, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0x6a5c8c, transparent: true, opacity: 0.13, depthWrite: false })
     );
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.18; blob.renderOrder = -2; res.group.add(blob);
     let box = null;
@@ -1004,7 +1035,7 @@
       for (let t = 0; t < 20; t++) {
         const x = rand(-CFG.world * 0.9, CFG.world * 0.9), z = rand(-CFG.world * 0.9, CFG.world * 0.9);
         if (inOcean(x, z) || onRoad(x, z) || Math.hypot(x, z) < 12) continue;
-        const res = buildPerson();
+        const res = Math.random() < 0.32 ? buildPet() : buildPerson();
         res.group.position.set(x, 0, z);
         scene.add(res.group);
         preys.push({
@@ -1039,26 +1070,13 @@
   // 露天咖啡座：红黄条纹遮阳伞 + 座椅 + 绿篱（参考街边装饰）
   function buildCafe() {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(cylGeo, new THREE.MeshLambertMaterial({ color: 0xd8d2c8 }));
-    pole.scale.set(0.12, 2.6, 0.12); pole.position.y = 1.3; g.add(pole);
-    const top = new THREE.Mesh(coneGeo, new THREE.MeshLambertMaterial({ map: umbrellaTex }));
-    top.scale.set(1.9, 0.85, 1.9); top.position.y = 2.85; g.add(top);
-    const chairMat = new THREE.MeshLambertMaterial({ color: 0xc4503f });
-    for (const [cx, cz, ry] of [[1.4, 0.3, 0.6], [-1.3, -0.4, -2.3]]) {
-      const seat = new THREE.Mesh(boxGeo, chairMat);
-      seat.scale.set(0.7, 0.45, 0.7); seat.position.set(cx, 0.5, cz); seat.rotation.y = ry; g.add(seat);
-      const back = new THREE.Mesh(boxGeo, chairMat);
-      back.scale.set(0.7, 0.85, 0.14);
-      back.position.set(cx + Math.sin(ry) * 0.32, 1.05, cz + Math.cos(ry) * 0.32);
-      back.rotation.y = ry; g.add(back);
-    }
-    const hedge = new THREE.Mesh(boxGeo, new THREE.MeshLambertMaterial({ color: 0x4f9e4c }));
-    hedge.scale.set(3.6, 0.8, 0.7); hedge.position.set(0, 0.4, -1.2); g.add(hedge);
-    return { group: g, radius: 2.2, mass: 5 };
+    const sp = spriteOf('icecream', rand(4.6, 5.6));
+    g.add(sp);
+    return { group: g, radius: sp.userData.w * 0.42, mass: 14 };
   }
   // 草坪小道具
   function placeScatter() {
-    const kinds = [['bush', buildBush, 14], ['flower', buildFlower, 18], ['bench', buildBench, 5], ['hydrant', buildHydrant, 4], ['cafe', buildCafe, 7]];
+    const kinds = [['bush', buildBush, 20], ['flower', buildFlower, 26], ['bench', buildBench, 6], ['hydrant', buildHydrant, 5], ['cafe', buildCafe, 24]];
     for (const [kind, fn, n] of kinds) {
       let made = 0, guard = 0;
       while (made < n && guard < 300) {
@@ -1066,7 +1084,7 @@
         const x = rand(-CFG.world * 0.94, CFG.world * 0.94), z = rand(-CFG.world * 0.94, CFG.world * 0.94);
         if (onRoad(x, z) || inOcean(x, z) || Math.hypot(x, z) < 14) continue;
         let ok = true;
-        for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 2.5) { ok = false; break; }
+        for (const q of placed) if (Math.hypot(x - q.x, z - q.z) < q.r + 2.0) { ok = false; break; }
         if (!ok) continue;
         addPrey(fn(), x, z, kind);
         made++;
@@ -1375,7 +1393,7 @@
     const p = player ? player.group.position : new THREE.Vector3();
     // 视角随体型演进：占比恒定，俯角 40°(贴地矮视角,能看建筑立面)->60°(高空)
     const t = clamp((r - CFG.startRadius) / (CFG.maxRadius - CFG.startRadius), 0, 1);
-    const theta = (34 + t * 16) * Math.PI / 180;
+    const theta = (33 + t * 12) * Math.PI / 180;
     const D = 13.5 * r;
     camera.position.set(p.x, D * Math.sin(theta), p.z + D * Math.cos(theta));
     camera.lookAt(p.x, 0, p.z);
@@ -1405,6 +1423,8 @@
       updateHUD();
       if (timeLeft <= 0) endGame('time');
     }
+    const et = clock ? clock.getElapsedTime() : 0;
+    for (const b of balloons) b.sp.position.y = b.y0 + Math.sin(et * 0.7 + b.ph) * 1.4;
     updateCamera();
     updateFade();
     updateLabels();
